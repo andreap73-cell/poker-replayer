@@ -1,0 +1,1959 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Poker Hand Replayer — PT4 & HM3</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-app: #0b1018;
+      --bg-panel: #131b27;
+      --bg-panel-2: #192434;
+      --border: #263549;
+      --text: #edf2f7;
+      --text-muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-hover: #16a34a;
+      --gold: #f59e0b;
+      --danger: #ef4444;
+      --info: #38bdf8;
+      --felt-inner: #165b3c;
+      --felt-outer: #0d3b26;
+      --rail-outer: #2a1d15;
+      --rail-inner: #442f22;
+      --scrollbar-track: #111827;
+      --scrollbar-thumb: #334155;
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+      accent-color: var(--accent);
+    }
+
+    @supports not (scrollbar-color: auto) {
+      *::-webkit-scrollbar { width: 8px; height: 8px; }
+      *::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+      *::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-app);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      padding: 0.65rem 1rem;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-weight: 700;
+      font-size: clamp(0.95rem, 0.85rem + 0.4vw, 1.15rem);
+      letter-spacing: -0.01em;
+    }
+    .brand-badge {
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 0.15rem 0.45rem;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    button, select {
+      font: inherit;
+      color: var(--text);
+      background: var(--bg-panel-2);
+      border: 1px solid var(--border);
+      border-radius: 0.45rem;
+      padding: 0.38rem 0.7rem;
+      font-size: 0.84rem;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    button:hover:not(:disabled), select:hover { background: #223045; border-color: #3b5270; }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      color: #052e16;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    button.active-toggle {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--info);
+      color: #bae6fd;
+    }
+
+    /* Hand Switcher Bar */
+    .hand-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.45rem 1rem;
+      background: #0f1621;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.82rem;
+    }
+    .hand-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+      color: var(--text-muted);
+    }
+    .hand-meta strong { color: var(--text); }
+    .hand-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    #handSelect { max-width: 260px; }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 310px;
+      min-height: 0;
+    }
+
+    /* Table Stage */
+    .stage {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 0.75rem 1rem;
+      gap: 0.75rem;
+      min-height: 0;
+    }
+
+    .table-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      min-height: 410px;
+      container-type: size;
+    }
+
+    .table-scene {
+      position: relative;
+      width: min(100%, 840px);
+      aspect-ratio: 16 / 9.5;
+      max-height: 100%;
+    }
+
+    .felt {
+      position: absolute;
+      inset: 14% 11%;
+      border-radius: 999px;
+      background: radial-gradient(ellipse at center, var(--felt-inner) 0%, var(--felt-outer) 100%);
+      border: 12px solid var(--rail-outer);
+      box-shadow:
+        inset 0 0 0 3px var(--rail-inner),
+        inset 0 0 35px rgba(0, 0, 0, 0.55),
+        0 18px 40px rgba(0, 0, 0, 0.65);
+    }
+    .felt::after {
+      content: "";
+      position: absolute;
+      inset: 14px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255, 255, 255, 0.09);
+      pointer-events: none;
+    }
+
+    /* Center Pot & Board */
+    .table-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .pot-pill {
+      background: rgba(8, 13, 20, 0.82);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 999px;
+      padding: 0.28rem 0.9rem;
+      font-size: clamp(0.78rem, 0.7rem + 0.35cqw, 0.95rem);
+      font-weight: 700;
+      color: #fde68a;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+    .pot-sub {
+      font-size: 0.75em;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .board {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(0.25rem, 0.6cqw, 0.45rem);
+      min-height: 68px;
+    }
+
+    /* Playing Cards */
+    .card {
+      width: clamp(36px, 5.4cqw, 52px);
+      height: clamp(50px, 7.6cqw, 72px);
+      border-radius: 6px;
+      background: #ffffff;
+      color: #111827;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      font-weight: 800;
+      user-select: none;
+      position: relative;
+      animation: cardPop 0.18s ease-out;
+    }
+    .card.mini {
+      width: clamp(28px, 4.1cqw, 39px);
+      height: clamp(39px, 5.7cqw, 54px);
+      border-radius: 5px;
+    }
+    .card.back {
+      background:
+        repeating-linear-gradient(45deg, #1d4ed8 0 4px, #1e40af 4px 8px);
+      border: 2px solid #e2e8f0;
+    }
+    .card.back::after {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border-radius: 3px;
+      border: 1px solid rgba(255,255,255,0.35);
+    }
+    .card .rank { font-size: clamp(0.82rem, 1.55cqw, 1.15rem); }
+    .card .suit { font-size: clamp(0.9rem, 1.75cqw, 1.3rem); margin-top: 1px; }
+    .card.mini .rank { font-size: clamp(0.7rem, 1.2cqw, 0.92rem); }
+    .card.mini .suit { font-size: clamp(0.75rem, 1.3cqw, 1rem); }
+
+    .suit-s { color: #0f172a; }
+    .suit-h { color: #dc2626; }
+    .suit-d { color: #dc2626; }
+    .suit-c { color: #0f172a; }
+
+    body.four-color .suit-d { color: #2563eb; }
+    body.four-color .suit-c { color: #15803d; }
+
+    @keyframes cardPop {
+      from { opacity: 0; transform: translateY(-6px) scale(0.94); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Player Seats */
+    .seat {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      z-index: 10;
+      transition: opacity 0.2s;
+    }
+    .seat.folded { opacity: 0.42; }
+    .seat.folded .seat-cards { filter: grayscale(0.8); }
+
+    .seat-cards {
+      display: flex;
+      gap: 3px;
+      margin-bottom: -8px;
+      z-index: 2;
+      min-height: 22px;
+    }
+
+    .seat-box {
+      min-width: clamp(92px, 13.5cqw, 132px);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1.5px solid #334155;
+      border-radius: 0.55rem;
+      padding: 0.42rem 0.55rem 0.35rem;
+      text-align: center;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+      position: relative;
+      z-index: 3;
+    }
+    .seat.hero .seat-box { border-color: var(--info); }
+    .seat.acting .seat-box {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35), 0 6px 16px rgba(0, 0, 0, 0.55);
+    }
+    .seat.winner .seat-box {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.45), 0 6px 18px rgba(0, 0, 0, 0.6);
+    }
+
+    .seat-top {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3rem;
+      margin-bottom: 0.12rem;
+    }
+    .pos-tag {
+      font-size: 0.64rem;
+      font-weight: 700;
+      padding: 0.06rem 0.32rem;
+      border-radius: 4px;
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+    }
+    .pos-tag.btn { background: #fef08a; color: #422006; border-color: #eab308; }
+    .seat-name {
+      font-size: clamp(0.68rem, 1.05cqw, 0.82rem);
+      font-weight: 600;
+      max-width: 92px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .seat-stack {
+      font-size: clamp(0.72rem, 1.1cqw, 0.88rem);
+      font-weight: 700;
+      color: #86efac;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .action-badge {
+      position: absolute;
+      bottom: -11px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.66rem;
+      font-weight: 700;
+      padding: 0.08rem 0.48rem;
+      border-radius: 999px;
+      white-space: nowrap;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+    }
+    .act-fold { background: #334155; color: #cbd5e1; }
+    .act-check { background: #0369a1; color: #e0f2fe; }
+    .act-call { background: #15803d; color: #dcfce7; }
+    .act-bet, .act-raise { background: #b45309; color: #fef3c7; }
+    .act-allin { background: #b91c1c; color: #fee2e2; }
+    .act-win { background: #16a34a; color: #052e16; }
+    .act-blind { background: #475569; color: #f1f5f9; }
+
+    /* Bet Chips & Dealer Button */
+    .bet-chip {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 8;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(251, 191, 36, 0.65);
+      color: #fde68a;
+      border-radius: 999px;
+      padding: 0.14rem 0.5rem;
+      font-size: clamp(0.68rem, 0.95cqw, 0.8rem);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.28rem;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.45);
+      pointer-events: none;
+    }
+    .bet-chip::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fde047, #d97706);
+      border: 1px dashed #fff;
+      flex-shrink: 0;
+    }
+
+    .dealer-btn {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 9;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #ffffff, #cbd5e1);
+      color: #0f172a;
+      border: 2px solid #f59e0b;
+      font-size: 0.72rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.55);
+      pointer-events: none;
+    }
+
+    /* Playback Controls */
+    .controls-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 0.65rem;
+      padding: 0.65rem 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+    .timeline-row {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+    }
+    #stepSlider { flex: 1; cursor: pointer; }
+    .step-counter {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 64px;
+      text-align: right;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+    }
+    .street-btn {
+      font-size: 0.75rem;
+      padding: 0.28rem 0.55rem;
+    }
+    .street-btn.current {
+      background: rgba(34, 197, 94, 0.2);
+      border-color: var(--accent);
+      color: #bbf7d0;
+    }
+
+    /* Action Log Sidebar */
+    .sidebar {
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      max-height: calc(100dvh - 96px);
+    }
+    .sidebar-header {
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.84rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .action-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0.45rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+    .log-street {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--gold);
+      padding: 0.45rem 0.4rem 0.2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .log-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 0.4rem;
+      padding: 0.34rem 0.5rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .log-item:hover { background: rgba(255,255,255,0.05); color: var(--text); }
+    .log-item.active {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .log-item .amt { font-variant-numeric: tabular-nums; color: #fde68a; }
+
+    /* Native Modal Dialog */
+    dialog {
+      margin: auto;
+      width: min(94vw, 680px);
+      max-height: 90dvh;
+      background: var(--bg-panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      padding: 0;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+    }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop {
+      background: rgba(3, 7, 14, 0.75);
+      backdrop-filter: blur(3px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+    .dialog-inner {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      padding: 1.1rem;
+    }
+    .dialog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .dialog-head h1 { font-size: 1.05rem; }
+    textarea {
+      width: 100%;
+      min-height: 240px;
+      background: #0b1018;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 0.7rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      resize: vertical;
+    }
+    .dialog-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .error-msg {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 0.45rem;
+      padding: 0.45rem 0.65rem;
+      font-size: 0.8rem;
+      display: none;
+    }
+    .error-msg.show { display: block; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 1.2rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #0f172a;
+      color: #86efac;
+      border: 1px solid var(--accent);
+      padding: 0.5rem 1rem;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 100;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Responsive */
+    @media (max-width: 920px) {
+      .workspace { grid-template-columns: 1fr; }
+      .sidebar {
+        border-left: none;
+        border-top: 1px solid var(--border);
+        max-height: 280px;
+      }
+      .table-wrap { min-height: 320px; }
+    }
+  </style>
+</head>
+<body class="four-color">
+
+  <header class="topbar">
+    <div class="brand">
+      <span>♠ Poker Replayer</span>
+      <span class="brand-badge">PT4 & HM3</span>
+    </div>
+    <div class="toolbar">
+      <button type="button" class="primary" id="btnOpenImport">📋 Incolla / Carica Mano</button>
+      <button type="button" id="btnToggleBB" title="Mostra importi in Big Blind">BB</button>
+      <button type="button" id="btnToggleAnon" title="Nascondi nomi reali">Anonimo</button>
+      <button type="button" id="btnToggleDeck" class="active-toggle" title="Mazzo 4 colori">4 Colori</button>
+      <button type="button" id="btnShare" title="Copia link condivisibile della mano">🔗 Condividi</button>
+    </div>
+  </header>
+
+  <div class="hand-bar">
+    <div class="hand-meta" id="handMeta">Carica una hand history PT4 o HM3</div>
+    <div class="hand-nav">
+      <button type="button" id="btnPrevHand" title="Mano precedente">◀</button>
+      <select id="handSelect" aria-label="Seleziona mano"></select>
+      <button type="button" id="btnNextHand" title="Mano successiva">▶</button>
+    </div>
+  </div>
+
+  <main class="workspace">
+    <section class="stage">
+      <div class="table-wrap">
+        <div class="table-scene" id="tableScene">
+          <div class="felt"></div>
+          <div class="table-center">
+            <div class="pot-pill">
+              <span>Pot: <span id="potTotal">0</span></span>
+              <span class="pot-sub" id="potSub"></span>
+            </div>
+            <div class="board" id="boardCards"></div>
+          </div>
+          <div id="seatsLayer"></div>
+        </div>
+      </div>
+
+      <div class="controls-panel">
+        <div class="timeline-row">
+          <input type="range" id="stepSlider" min="0" max="0" value="0" aria-label="Avanzamento mano" />
+          <span class="step-counter" id="stepCounter">0 / 0</span>
+        </div>
+        <div class="controls-row">
+          <div class="btn-group">
+            <button type="button" id="btnFirst" title="Inizio (Home)">⏮</button>
+            <button type="button" id="btnPrev" title="Indietro (←)">⏪</button>
+            <button type="button" class="primary" id="btnPlay" title="Play / Pausa (Spazio)">▶ Play</button>
+            <button type="button" id="btnNext" title="Avanti (→)">⏩</button>
+            <button type="button" id="btnLast" title="Fine (End)">⏭</button>
+            <select id="speedSelect" aria-label="Velocità riproduzione">
+              <option value="1600">0.5x</option>
+              <option value="1000" selected>1x</option>
+              <option value="650">1.5x</option>
+              <option value="400">2x</option>
+            </select>
+          </div>
+          <div class="btn-group" id="streetButtons"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span>Cronologia Azioni</span>
+        <span id="summaryRake" style="font-size:0.75rem;color:var(--text-muted);font-weight:500;"></span>
+      </div>
+      <div class="action-list" id="actionList"></div>
+    </aside>
+  </main>
+
+  <dialog id="importDialog" closedby="any" aria-labelledby="importTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="importTitle">Importa Hand History (PT4 / HM3)</h1>
+        <form method="dialog"><button type="submit" aria-label="Chiudi">✕</button></form>
+      </div>
+      <p style="font-size:0.82rem;color:var(--text-muted);">
+        Incolla una o più mani esportate da <strong>PokerTracker 4</strong> o <strong>Hold'em Manager 3</strong> (iPoker, PokerStars, GGPoker, 888, Winamax, PartyPoker) oppure carica un file <code>.txt</code>.
+      </p>
+      <textarea id="hhInput" placeholder="Incolla qui il testo della mano..." autofocus></textarea>
+      <div class="error-msg" id="importError"></div>
+      <div class="dialog-actions">
+        <div class="btn-group">
+          <label style="cursor:pointer;">
+            <input type="file" id="fileInput" accept=".txt,.hh,.log" hidden />
+            <span style="display:inline-flex;align-items:center;gap:0.35rem;background:var(--bg-panel-2);border:1px solid var(--border);border-radius:0.45rem;padding:0.38rem 0.7rem;font-size:0.84rem;">📁 Carica .txt</span>
+          </label>
+          <button type="button" id="btnLoadDemo">Carica Esempi PT4 + HM3</button>
+        </div>
+        <div class="btn-group">
+          <form method="dialog"><button type="submit">Annulla</button></form>
+          <button type="button" class="primary" id="btnParse">Carica Mani</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="shareDialog" closedby="any" aria-labelledby="shareTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="shareTitle">Condividi questa mano</h1>
+        <form method="dialog"><button type="submit" aria-label="Chiudi">✕</button></form>
+      </div>
+      <p style="font-size:0.82rem;color:var(--text-muted);">
+        Copia e manda questo link: chi lo apre vedrà subito questa mano nel replayer.
+      </p>
+      <input type="text" id="shareUrlInput" readonly style="width:100%;background:#0b1018;color:var(--text);border:1px solid var(--border);border-radius:0.45rem;padding:0.55rem 0.7rem;font-family:ui-monospace,monospace;font-size:0.8rem;" />
+      <div class="dialog-actions" style="justify-content:flex-end;">
+        <form method="dialog"><button type="submit">Chiudi</button></form>
+        <button type="button" class="primary" id="btnCopyShareUrl">📋 Copia Link</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     1. DEMO HANDS (PT4 iPoker + HM3 PokerStars)
+     ========================================================= */
+  const DEMO_HANDS = `GAME #6878499525 Version:26.7.1.26 Uncalled:Y Texas Hold'em NL €0.10/€0.25 2026-12-15 18:42:33/CET
+Table Info: Size: 6, Blinds: 0.10/0.25
+Table Gib, 818353906
+Seat 1: Topolone23 (€22.47 in chips)
+Seat 3: ISA03 (€51.99 in chips)  DEALER
+Seat 5: andrea73b16 (€13.89 in chips)
+Seat 8: Hajime (€33.42 in chips)
+Seat 10: khateft (€11.50 in chips)
+andrea73b16: Post SB €0.10
+Hajime: Post BB €0.25
+*** HOLE CARDS ***
+Dealt to andrea73b16 [CA HJ]
+khateft: Fold
+Topolone23: Call €0.25
+ISA03: Fold
+andrea73b16: Call €0.15
+Hajime: Check
+*** FLOP *** [C7 C3 SK]
+andrea73b16: Check
+Hajime: Check
+Topolone23: Check
+*** TURN *** [H9]
+andrea73b16: Check
+Hajime: Bet €0.50
+Topolone23: Raise (NF) €1.00
+andrea73b16: Fold
+Hajime: Call €0.50
+*** RIVER *** [HK]
+Hajime: Check
+Topolone23: Bet €2.75
+Hajime: Fold
+*** SUMMARY ***
+Total pot €2.57 Rake €0.18
+Topolone23: wins €2.57
+
+PokerStars Hand #248192038451: Hold'em No Limit ($0.50/$1.00 USD) - 2026/06/06 14:32:10 ET
+Table 'Astraea II' 6-max Seat #3 is the button
+Seat 1: Player1 ($100.00 in chips)
+Seat 2: Player2 ($105.50 in chips)
+Seat 3: Hero ($100.00 in chips)
+Seat 4: Player4 ($95.00 in chips)
+Seat 5: Player5 ($210.00 in chips)
+Player4: posts small blind $0.50
+Player5: posts big blind $1.00
+*** HOLE CARDS ***
+Dealt to Hero [Ah Kh]
+Player1: folds
+Player2: folds
+Hero: raises $2.00 to $3.00
+Player4: folds
+Player5: calls $2.00
+*** FLOP *** [7c Qd 2h]
+Player5: checks
+Hero: bets $2.00
+Player5: calls $2.00
+*** TURN *** [7c Qd 2h] [Ks]
+Player5: checks
+Hero: bets $7.00
+Player5: calls $7.00
+*** RIVER *** [7c Qd 2h Ks] [4c]
+Player5: checks
+Hero: bets $18.00
+Player5: calls $18.00
+*** SHOW DOWN ***
+Hero: shows [Ah Kh] (a pair of Kings)
+Player5: shows [Qc Jc] (a pair of Queens)
+Hero collected $58.50 from pot
+*** SUMMARY ***
+Total pot $60.50 | Rake $2.00
+Board [7c Qd 2h Ks 4c]
+Seat 1: Player1 folded before Flop (didn't bet)
+Seat 2: Player2 folded before Flop (didn't bet)
+Seat 3: Hero (button) showed [Ah Kh] and won ($58.50) with a pair of Kings
+Seat 4: Player4 (small blind) folded before Flop
+Seat 5: Player5 (big blind) showed [Qc Jc] and lost with a pair of Queens`;
+
+  /* =========================================================
+     2. CARD & NUMBER UTILITIES
+     ========================================================= */
+  const SUIT_SYM = { s: '♠', h: '♥', d: '♦', c: '♣' };
+  const RANKS = new Set(['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2']);
+  const SUITS = new Set(['s', 'h', 'd', 'c']);
+
+  function parseCardToken(raw) {
+    if (!raw) return null;
+    const t = raw.trim().replace(/^10/, 'T').replace(/10$/, 'T');
+    if (t.length !== 2) return null;
+    const c0 = t[0], c1 = t[1];
+    // Rank-first: Ah, Ks, Td, 7c (PokerStars / HM3 / GG / Winamax / 888)
+    if (RANKS.has(c0.toUpperCase()) && SUITS.has(c1.toLowerCase())) {
+      return { rank: c0.toUpperCase(), suit: c1.toLowerCase() };
+    }
+    // Suit-first: CA, HJ, SK, C7, H9 (iPoker / PT4)
+    if (SUITS.has(c0.toLowerCase()) && RANKS.has(c1.toUpperCase())) {
+      return { rank: c1.toUpperCase(), suit: c0.toLowerCase() };
+    }
+    return null;
+  }
+
+  function parseCardsList(str) {
+    if (!str) return [];
+    const tokens = str.replace(/[\[\]]/g, ' ').trim().split(/[\s,]+/).filter(Boolean);
+    const out = [];
+    for (const tk of tokens) {
+      const c = parseCardToken(tk);
+      if (c) out.push(c);
+    }
+    return out;
+  }
+
+  function parseMoney(str) {
+    if (!str) return 0;
+    const cleaned = String(str).replace(/[^\d.,-]/g, '').trim();
+    if (!cleaned) return 0;
+    // Handle thousands separator vs decimal separator
+    if (cleaned.includes(',') && cleaned.includes('.')) {
+      return parseFloat(cleaned.replace(/,/g, '')) || 0;
+    }
+    if (cleaned.includes(',') && /,\d{2}$/.test(cleaned)) {
+      return parseFloat(cleaned.replace(',', '.')) || 0;
+    }
+    return parseFloat(cleaned.replace(/,/g, '')) || 0;
+  }
+
+  function detectCurrency(text) {
+    const seatMatch = text.match(/^Seat\s+\d+:.+?\(([€$£])?[\d.,]+\s+in chips/im);
+    if (seatMatch) return seatMatch[1] || '';
+    if (text.includes('€')) return '€';
+    if (text.includes('£')) return '£';
+    if (text.includes('$')) return '$';
+    return '';
+  }
+
+  function round2(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+
+  /* =========================================================
+     3. UNIVERSAL PT4 / HM3 HAND HISTORY PARSER
+     ========================================================= */
+  function splitHands(rawText) {
+    const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    if (!normalized) return [];
+    const lines = normalized.split('\n');
+    const chunks = [];
+    let current = [];
+
+    const isHeader = (line) =>
+      /^(GAME #\d+|PokerStars\b|Poker Hand #|iPoker Hand #|Winamax Poker\b|888poker\b|#Game No\s*:|\*{5}\s*Hand History|Hand #\d+)/i.test(line.trim());
+
+    for (const line of lines) {
+      if (isHeader(line) && current.length > 0 && current.some(l => l.trim().length > 0)) {
+        chunks.push(current.join('\n').trim());
+        current = [line];
+      } else {
+        current.push(line);
+      }
+    }
+    if (current.some(l => l.trim().length > 0)) {
+      chunks.push(current.join('\n').trim());
+    }
+    return chunks;
+  }
+
+  function parseSingleHand(raw) {
+    const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+    if (lines.length < 4) return null;
+
+    const header = lines[0];
+    const isIPokerPT4 = /^GAME #\d+/i.test(header);
+    const currency = detectCurrency(raw);
+
+    const hand = {
+      raw,
+      id: (header.match(/#([\w-]+)/) || [])[1] || 'N/A',
+      room: detectRoom(header),
+      game: /omaha|plo/i.test(header) ? 'PLO' : 'NLH',
+      stakes: '',
+      sb: 0,
+      bb: 0,
+      currency,
+      date: '',
+      tableName: '',
+      maxSeats: 6,
+      buttonSeat: null,
+      hero: null,
+      players: [], // { seat, name, startStack, cards, position }
+      events: [],  // timeline events
+      totalPotSummary: 0,
+      rake: 0
+    };
+
+    // Extract stakes & blinds from header
+    const stakesMatch = header.match(/([€$£]?\d+(?:[.,]\d+)?)\s*\/\s*([€$£]?\d+(?:[.,]\d+)?)/);
+    if (stakesMatch) {
+      hand.sb = parseMoney(stakesMatch[1]);
+      hand.bb = parseMoney(stakesMatch[2]);
+      hand.stakes = `${stakesMatch[1]}/${stakesMatch[2]}`;
+    }
+    const dateMatch = header.match(/(\d{4}[-/]\d{2}[-/]\d{2}\s+\d{2}:\d{2}:\d{2})/);
+    if (dateMatch) hand.date = dateMatch[1];
+
+    const playerMap = new Map();
+    let section = 'SETUP'; // SETUP, PREFLOP, FLOP, TURN, RIVER, SHOWDOWN, SUMMARY
+    let board = [];
+    const seenWinners = new Set();
+    const seenShows = new Set();
+
+    for (const line of lines) {
+      // Table Info (iPoker PT4)
+      const tiMatch = line.match(/^Table Info:\s*Size:\s*(\d+)(?:,\s*Blinds:\s*([\d.,]+)\/([\d.,]+))?/i);
+      if (tiMatch) {
+        hand.maxSeats = parseInt(tiMatch[1], 10) || hand.maxSeats;
+        if (!hand.bb && tiMatch[3]) {
+          hand.sb = parseMoney(tiMatch[2]);
+          hand.bb = parseMoney(tiMatch[3]);
+          hand.stakes = `${hand.currency}${tiMatch[2]}/${hand.currency}${tiMatch[3]}`;
+        }
+        continue;
+      }
+
+      // Table line (PokerStars / HM3 / iPoker)
+      if (/^Table\s+/i.test(line) && !/^Table Info:/i.test(line)) {
+        const nameM = line.match(/^Table\s+['"]?([^'",]+)['"]?/i);
+        if (nameM) hand.tableName = nameM[1].trim();
+        const maxM = line.match(/(\d+)-max/i);
+        if (maxM) hand.maxSeats = parseInt(maxM[1], 10);
+        const btnM = line.match(/Seat #(\d+) is the button/i);
+        if (btnM) hand.buttonSeat = parseInt(btnM[1], 10);
+        continue;
+      }
+
+      // Street markers
+      if (/^\*\*\*\s*HOLE CARDS\s*\*\*\*/i.test(line)) { section = 'PREFLOP'; continue; }
+      if (/^\*\*\*\s*FLOP\s*\*\*\*/i.test(line)) {
+        section = 'FLOP';
+        const bracketGroups = [...line.matchAll(/\[([^\]]+)\]/g)].map(m => parseCardsList(m[1]));
+        const cards = bracketGroups.flat();
+        board = cards.slice(0, 3);
+        hand.events.push({ type: 'street', street: 'FLOP', cards: [...board] });
+        continue;
+      }
+      if (/^\*\*\*\s*TURN\s*\*\*\*/i.test(line)) {
+        section = 'TURN';
+        const bracketGroups = [...line.matchAll(/\[([^\]]+)\]/g)].map(m => parseCardsList(m[1]));
+        const lastCards = bracketGroups[bracketGroups.length - 1] || [];
+        if (bracketGroups.length === 1 && lastCards.length === 4) {
+          board = lastCards;
+        } else {
+          board = [...board.slice(0, 3), ...lastCards.slice(-1)];
+        }
+        hand.events.push({ type: 'street', street: 'TURN', cards: [...board] });
+        continue;
+      }
+      if (/^\*\*\*\s*RIVER\s*\*\*\*/i.test(line)) {
+        section = 'RIVER';
+        const bracketGroups = [...line.matchAll(/\[([^\]]+)\]/g)].map(m => parseCardsList(m[1]));
+        const lastCards = bracketGroups[bracketGroups.length - 1] || [];
+        if (bracketGroups.length === 1 && lastCards.length === 5) {
+          board = lastCards;
+        } else {
+          board = [...board.slice(0, 4), ...lastCards.slice(-1)];
+        }
+        hand.events.push({ type: 'street', street: 'RIVER', cards: [...board] });
+        continue;
+      }
+      if (/^\*\*\*\s*SHOW\s*DOWN\s*\*\*\*/i.test(line)) {
+        section = 'SHOWDOWN';
+        hand.events.push({ type: 'street', street: 'SHOWDOWN', cards: [...board] });
+        continue;
+      }
+      if (/^\*\*\*\s*SUMMARY\s*\*\*\*/i.test(line)) {
+        section = 'SUMMARY';
+        continue;
+      }
+
+      // Seats in SETUP
+      if (section === 'SETUP') {
+        const seatM = line.match(/^Seat\s+(\d+):\s+(.+?)\s+\(([€$£]?[\d.,]+)\s+in chips[^)]*\)(.*)$/i);
+        if (seatM) {
+          const seat = parseInt(seatM[1], 10);
+          const name = seatM[2].trim();
+          const stack = parseMoney(seatM[3]);
+          const trailing = seatM[4] || '';
+          if (/\bDEALER\b/i.test(trailing)) hand.buttonSeat = seat;
+          const p = { seat, name, startStack: stack, cards: null, position: '' };
+          hand.players.push(p);
+          playerMap.set(name, p);
+          continue;
+        }
+      }
+
+      // Dealt to Hero
+      const dealtM = line.match(/^Dealt to\s+(.+?)\s+\[([^\]]+)\]/i);
+      if (dealtM) {
+        const name = dealtM[1].trim();
+        const cards = parseCardsList(dealtM[2]);
+        hand.hero = name;
+        if (playerMap.has(name)) playerMap.get(name).cards = cards;
+        continue;
+      }
+
+      // Summary section parsing
+      if (section === 'SUMMARY') {
+        const potM = line.match(/Total pot\s+([€$£]?[\d.,]+)/i);
+        if (potM) hand.totalPotSummary = parseMoney(potM[1]);
+        const rakeM = line.match(/Rake\s+([€$£]?[\d.,]+)/i);
+        if (rakeM) hand.rake = parseMoney(rakeM[1]);
+
+        // iPoker PT4 summary winner: "Topolone23: wins €2.57"
+        const ipWin = line.match(/^(.+?):\s+wins\s+([€$£]?[\d.,]+)/i);
+        if (ipWin && playerMap.has(ipWin[1].trim())) {
+          const pname = ipWin[1].trim();
+          const amt = parseMoney(ipWin[2]);
+          if (!seenWinners.has(pname)) {
+            seenWinners.add(pname);
+            hand.events.push({ type: 'win', player: pname, amount: amt });
+          }
+          continue;
+        }
+
+        // PokerStars / HM3 summary showed cards
+        const sumShow = line.match(/^Seat\s+\d+:\s+(.+?)\s+(?:\([^)]+\)\s+)?showed\s+\[([^\]]+)\]/i);
+        if (sumShow) {
+          const pname = sumShow[1].trim();
+          const cards = parseCardsList(sumShow[2]);
+          if (playerMap.has(pname) && !playerMap.get(pname).cards && !seenShows.has(pname)) {
+            seenShows.add(pname);
+            hand.events.push({ type: 'show', player: pname, cards });
+          }
+        }
+        continue;
+      }
+
+      // Uncalled bet returned
+      const uncalledM = line.match(/^Uncalled bet\s+\(([€$£]?[\d.,]+)\)\s+returned to\s+(.+)$/i);
+      if (uncalledM) {
+        const amt = parseMoney(uncalledM[1]);
+        const pname = uncalledM[2].trim();
+        if (playerMap.has(pname)) {
+          hand.events.push({ type: 'uncalled', player: pname, amount: amt });
+        }
+        continue;
+      }
+
+      // Collected from pot (PokerStars / HM3)
+      const collM = line.match(/^(.+?)\s+collected\s+([€$£]?[\d.,]+)\s+from\s+(?:main\s+|side\s+)?pot/i);
+      if (collM && playerMap.has(collM[1].trim())) {
+        const pname = collM[1].trim();
+        const amt = parseMoney(collM[2]);
+        seenWinners.add(pname);
+        hand.events.push({ type: 'win', player: pname, amount: amt });
+        continue;
+      }
+
+      // Player colon actions: "Name: Action ..."
+      const colonIdx = line.indexOf(':');
+      if (colonIdx > 0) {
+        const pname = line.slice(0, colonIdx).trim();
+        const rest = line.slice(colonIdx + 1).trim();
+        if (!playerMap.has(pname)) continue;
+
+        const isAllIn = /all-?in/i.test(rest);
+
+        // Blinds & Antes
+        if (/^(?:posts?|Post)\s+(?:the\s+)?(?:small blind|SB)\b/i.test(rest)) {
+          const amt = parseMoney(rest);
+          if (!hand.sb && amt > 0) hand.sb = amt;
+          hand.events.push({ type: 'blind', subtype: 'SB', player: pname, amount: amt, allIn: isAllIn });
+          continue;
+        }
+        if (/^(?:posts?|Post)\s+(?:the\s+)?(?:big blind|BB)\b/i.test(rest)) {
+          const amt = parseMoney(rest);
+          if (!hand.bb && amt > 0) hand.bb = amt;
+          hand.events.push({ type: 'blind', subtype: 'BB', player: pname, amount: amt, allIn: isAllIn });
+          continue;
+        }
+        if (/^(?:posts?|Post)\s+(?:the\s+)?(?:ante|dead|straddle|small & big blinds)/i.test(rest)) {
+          const amt = parseMoney(rest);
+          const isAnte = /ante/i.test(rest);
+          hand.events.push({ type: isAnte ? 'ante' : 'blind', subtype: isAnte ? 'ANTE' : 'POST', player: pname, amount: amt, allIn: isAllIn });
+          continue;
+        }
+
+        // Fold / Check
+        if (/^folds?\b/i.test(rest)) {
+          hand.events.push({ type: 'fold', player: pname });
+          continue;
+        }
+        if (/^checks?\b/i.test(rest)) {
+          hand.events.push({ type: 'check', player: pname });
+          continue;
+        }
+
+        // Call
+        if (/^calls?\b/i.test(rest)) {
+          const amt = parseMoney(rest);
+          hand.events.push({ type: 'call', player: pname, amount: amt, allIn: isAllIn });
+          continue;
+        }
+
+        // Bet
+        if (/^bets?\b/i.test(rest)) {
+          const amt = parseMoney(rest);
+          hand.events.push({ type: 'bet', player: pname, amount: amt, allIn: isAllIn });
+          continue;
+        }
+
+        // Raise: "raises $2.00 to $3.00" | "raises to $0.25" | "Raise (NF) €1.00"
+        if (/^raises?\b/i.test(rest)) {
+          const toMatch = rest.match(/\bto\s+([€$£]?[\d.,]+)/i);
+          const totalTo = toMatch ? parseMoney(toMatch[1]) : parseMoney(rest);
+          hand.events.push({ type: 'raise', player: pname, toAmount: totalTo, allIn: isAllIn });
+          continue;
+        }
+
+        // iPoker explicit Allin: "Player: Allin €12.50"
+        if (/^all-?in\b/i.test(rest)) {
+          const amt = parseMoney(rest);
+          hand.events.push({ type: 'allin', player: pname, amount: amt, allIn: true });
+          continue;
+        }
+
+        // Shows cards
+        const showM = rest.match(/^shows?\s+\[([^\]]+)\]/i);
+        if (showM) {
+          const cards = parseCardsList(showM[1]);
+          seenShows.add(pname);
+          hand.events.push({ type: 'show', player: pname, cards });
+          continue;
+        }
+
+        // Wins (if outside summary)
+        const winM = rest.match(/^wins?\s+([€$£]?[\d.,]+)/i);
+        if (winM) {
+          const amt = parseMoney(winM[1]);
+          seenWinners.add(pname);
+          hand.events.push({ type: 'win', player: pname, amount: amt });
+          continue;
+        }
+      }
+    }
+
+    if (hand.players.length < 2) return null;
+    if (!hand.bb) hand.bb = 1;
+    if (!hand.stakes) hand.stakes = `${hand.currency}${hand.sb}/${hand.currency}${hand.bb}`;
+
+    // Sort seats and assign positions relative to button
+    hand.players.sort((a, b) => a.seat - b.seat);
+    assignPositions(hand);
+
+    // Build step-by-step snapshots
+    hand.snapshots = buildSnapshots(hand);
+    return hand;
+  }
+
+  function detectRoom(header) {
+    if (/^GAME #\d+/i.test(header)) return 'iPoker (PT4)';
+    if (/^iPoker Hand/i.test(header)) return 'iPoker (HM3)';
+    if (/PokerStars/i.test(header)) return 'PokerStars';
+    if (/Poker Hand #/i.test(header)) return 'GGPoker';
+    if (/Winamax/i.test(header)) return 'Winamax';
+    if (/888poker|#Game No/i.test(header)) return '888poker';
+    if (/PartyPoker|Hand History for Game/i.test(header)) return 'PartyPoker';
+    return 'PT4 / HM3';
+  }
+
+  function assignPositions(hand) {
+    const n = hand.players.length;
+    let btnIdx = hand.players.findIndex(p => p.seat === hand.buttonSeat);
+    if (btnIdx === -1) {
+      // Infer button from SB if buttonSeat missing
+      const sbEvt = hand.events.find(e => e.type === 'blind' && e.subtype === 'SB');
+      if (sbEvt) {
+        const sbIdx = hand.players.findIndex(p => p.name === sbEvt.player);
+        btnIdx = sbIdx >= 0 ? (sbIdx - 1 + n) % n : 0;
+        hand.buttonSeat = hand.players[btnIdx].seat;
+      } else {
+        btnIdx = 0;
+        hand.buttonSeat = hand.players[0].seat;
+      }
+    }
+
+    const labelsByCount = {
+      2: ['BTN/SB', 'BB'],
+      3: ['BTN', 'SB', 'BB'],
+      4: ['BTN', 'SB', 'BB', 'CO'],
+      5: ['BTN', 'SB', 'BB', 'UTG', 'CO'],
+      6: ['BTN', 'SB', 'BB', 'UTG', 'HJ', 'CO'],
+      7: ['BTN', 'SB', 'BB', 'UTG', 'MP', 'HJ', 'CO'],
+      8: ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'MP', 'HJ', 'CO'],
+      9: ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'MP', 'LJ', 'HJ', 'CO'],
+      10: ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'MP', 'LJ', 'HJ', 'CO']
+    };
+    const labels = labelsByCount[Math.min(n, 10)] || labelsByCount[6];
+    for (let i = 0; i < n; i++) {
+      hand.players[(btnIdx + i) % n].position = labels[i] || `P${i + 1}`;
+    }
+  }
+
+  /* =========================================================
+     4. SNAPSHOT ENGINE (STATE PER STEP)
+     ========================================================= */
+  function buildSnapshots(hand) {
+    const state = {
+      street: 'PREFLOP',
+      board: [],
+      pot: 0,
+      streetPot: 0,
+      activePlayer: null,
+      label: 'Inizio mano',
+      amountText: '',
+      players: hand.players.map(p => ({
+        seat: p.seat,
+        name: p.name,
+        position: p.position,
+        stack: p.startStack,
+        bet: 0,
+        folded: false,
+        allIn: false,
+        winner: false,
+        action: '',
+        actionKind: '',
+        cards: p.name === hand.hero ? p.cards : null,
+        revealed: p.name === hand.hero
+      }))
+    };
+
+    const getP = (name) => state.players.find(p => p.name === name);
+    const cloneSnap = (meta) => ({
+      street: state.street,
+      board: [...state.board],
+      pot: round2(state.pot),
+      streetPot: round2(state.streetPot),
+      activePlayer: meta.activePlayer || null,
+      label: meta.label,
+      amount: meta.amount || 0,
+      isStreetMarker: !!meta.isStreetMarker,
+      players: state.players.map(p => ({ ...p, cards: p.cards ? [...p.cards] : null }))
+    });
+
+    const snapshots = [];
+
+    // Apply blinds/antes as initial setup (step 0)
+    let eventIdx = 0;
+    while (eventIdx < hand.events.length && (hand.events[eventIdx].type === 'blind' || hand.events[eventIdx].type === 'ante')) {
+      const ev = hand.events[eventIdx];
+      const p = getP(ev.player);
+      if (p) {
+        const paid = round2(Math.min(ev.amount, p.stack));
+        p.stack = round2(p.stack - paid);
+        state.pot = round2(state.pot + paid);
+        if (ev.type === 'blind') {
+          p.bet = round2(p.bet + paid);
+          state.streetPot = round2(state.streetPot + paid);
+          p.action = ev.subtype;
+          p.actionKind = 'blind';
+        }
+        if (p.stack === 0) p.allIn = true;
+      }
+      eventIdx++;
+    }
+
+    snapshots.push(cloneSnap({ label: 'Blinds & Carte', isStreetMarker: true }));
+
+    // Process remaining events
+    for (; eventIdx < hand.events.length; eventIdx++) {
+      const ev = hand.events[eventIdx];
+
+      if (ev.type === 'street') {
+        // Clear street bets & non-folded action tags
+        for (const p of state.players) {
+          p.bet = 0;
+          if (!p.folded && !p.allIn) { p.action = ''; p.actionKind = ''; }
+        }
+        state.streetPot = 0;
+        state.street = ev.street;
+        state.board = [...ev.cards];
+        snapshots.push(cloneSnap({
+          label: ev.street === 'SHOWDOWN' ? 'Showdown' : `${ev.street}`,
+          isStreetMarker: true
+        }));
+        continue;
+      }
+
+      const p = getP(ev.player);
+      if (!p) continue;
+
+      if (ev.type === 'fold') {
+        p.folded = true;
+        p.action = 'Fold';
+        p.actionKind = 'fold';
+        snapshots.push(cloneSnap({ activePlayer: p.name, label: `${p.name}: Fold` }));
+      } else if (ev.type === 'check') {
+        p.action = 'Check';
+        p.actionKind = 'check';
+        snapshots.push(cloneSnap({ activePlayer: p.name, label: `${p.name}: Check` }));
+      } else if (ev.type === 'call') {
+        const paid = round2(Math.min(ev.amount, p.stack));
+        p.stack = round2(p.stack - paid);
+        p.bet = round2(p.bet + paid);
+        state.pot = round2(state.pot + paid);
+        state.streetPot = round2(state.streetPot + paid);
+        if (ev.allIn || p.stack === 0) p.allIn = true;
+        p.action = p.allIn ? 'All-In' : 'Call';
+        p.actionKind = p.allIn ? 'allin' : 'call';
+        snapshots.push(cloneSnap({ activePlayer: p.name, label: `${p.name}: ${p.action}`, amount: paid }));
+      } else if (ev.type === 'bet') {
+        const paid = round2(Math.min(ev.amount, p.stack));
+        p.stack = round2(p.stack - paid);
+        p.bet = round2(p.bet + paid);
+        state.pot = round2(state.pot + paid);
+        state.streetPot = round2(state.streetPot + paid);
+        if (ev.allIn || p.stack === 0) p.allIn = true;
+        p.action = p.allIn ? 'All-In' : 'Bet';
+        p.actionKind = p.allIn ? 'allin' : 'bet';
+        snapshots.push(cloneSnap({ activePlayer: p.name, label: `${p.name}: ${p.action}`, amount: paid }));
+      } else if (ev.type === 'raise') {
+        const delta = round2(Math.max(0, ev.toAmount - p.bet));
+        const paid = round2(Math.min(delta, p.stack));
+        p.stack = round2(p.stack - paid);
+        p.bet = round2(p.bet + paid);
+        state.pot = round2(state.pot + paid);
+        state.streetPot = round2(state.streetPot + paid);
+        if (ev.allIn || p.stack === 0) p.allIn = true;
+        p.action = p.allIn ? 'All-In' : 'Raise';
+        p.actionKind = p.allIn ? 'allin' : 'raise';
+        snapshots.push(cloneSnap({ activePlayer: p.name, label: `${p.name}: ${p.action} a`, amount: p.bet }));
+      } else if (ev.type === 'allin') {
+        const paid = round2(Math.min(ev.amount || p.stack, p.stack));
+        p.stack = round2(p.stack - paid);
+        p.bet = round2(p.bet + paid);
+        state.pot = round2(state.pot + paid);
+        state.streetPot = round2(state.streetPot + paid);
+        p.allIn = true;
+        p.action = 'All-In';
+        p.actionKind = 'allin';
+        snapshots.push(cloneSnap({ activePlayer: p.name, label: `${p.name}: All-In`, amount: p.bet }));
+      } else if (ev.type === 'uncalled') {
+        const ret = round2(Math.min(ev.amount, p.bet || ev.amount));
+        p.stack = round2(p.stack + ret);
+        p.bet = round2(Math.max(0, p.bet - ret));
+        state.pot = round2(Math.max(0, state.pot - ret));
+        state.streetPot = round2(Math.max(0, state.streetPot - ret));
+        snapshots.push(cloneSnap({ activePlayer: p.name, label: `Uncalled a ${p.name}`, amount: ret }));
+      } else if (ev.type === 'show') {
+        p.cards = ev.cards;
+        p.revealed = true;
+        snapshots.push(cloneSnap({ activePlayer: p.name, label: `${p.name} mostra` }));
+      } else if (ev.type === 'win') {
+        // Handle implicit uncalled bet return (iPoker Uncalled:Y)
+        const othersMaxBet = Math.max(0, ...state.players.filter(o => o.name !== p.name).map(o => o.bet));
+        if (p.bet > othersMaxBet) {
+          const uncalled = round2(p.bet - othersMaxBet);
+          p.stack = round2(p.stack + uncalled);
+          p.bet = othersMaxBet;
+          state.pot = round2(Math.max(0, state.pot - uncalled));
+        }
+        for (const pl of state.players) pl.bet = 0;
+        p.stack = round2(p.stack + ev.amount);
+        p.winner = true;
+        p.action = 'Vince';
+        p.actionKind = 'win';
+        snapshots.push(cloneSnap({ activePlayer: p.name, label: `${p.name} vince`, amount: ev.amount }));
+      }
+    }
+
+    return snapshots;
+  }
+
+  /* =========================================================
+     5. SEAT COORDINATES AROUND OVAL TABLE
+     ========================================================= */
+  const SEAT_LAYOUTS = {
+    2:  [[50, 88], [50, 12]],
+    3:  [[50, 88], [13, 30], [87, 30]],
+    4:  [[50, 88], [10, 50], [50, 12], [90, 50]],
+    5:  [[50, 88], [12, 68], [15, 22], [85, 22], [88, 68]],
+    6:  [[50, 88], [11, 66], [11, 28], [50, 11], [89, 28], [89, 66]],
+    7:  [[50, 88], [13, 74], [9, 36], [30, 12], [70, 12], [91, 36], [87, 74]],
+    8:  [[50, 88], [16, 80], [8, 48], [18, 17], [50, 11], [82, 17], [92, 48], [84, 80]],
+    9:  [[50, 88], [17, 81], [8, 52], [14, 21], [37, 11], [63, 11], [86, 21], [92, 52], [83, 81]],
+    10: [[50, 88], [19, 83], [8, 60], [8, 32], [25, 12], [50, 10], [75, 12], [92, 32], [92, 60], [81, 83]]
+  };
+
+  function getSeatCoords(players, heroName) {
+    const n = Math.max(2, Math.min(players.length, 10));
+    const coords = SEAT_LAYOUTS[n] || SEAT_LAYOUTS[6];
+    // Rotate so Hero sits at bottom-center (index 0)
+    const heroIdx = heroName ? players.findIndex(p => p.name === heroName) : 0;
+    const offset = heroIdx >= 0 ? heroIdx : 0;
+    const map = new Map();
+    for (let i = 0; i < players.length; i++) {
+      const visualIdx = (i - offset + players.length) % players.length;
+      const [x, y] = coords[visualIdx % coords.length];
+      map.set(players[i].name, { x, y });
+    }
+    return map;
+  }
+
+  function lerpToCenter(x, y, t) {
+    return { x: x + (50 - x) * t, y: y + (50 - y) * t };
+  }
+
+  /* =========================================================
+     6. APP STATE & RENDERING
+     ========================================================= */
+  const app = {
+    hands: [],
+    handIdx: 0,
+    stepIdx: 0,
+    showBB: false,
+    anon: false,
+    fourColor: true,
+    timer: null,
+    speed: 1000
+  };
+
+  const el = {
+    handMeta: document.getElementById('handMeta'),
+    handSelect: document.getElementById('handSelect'),
+    btnPrevHand: document.getElementById('btnPrevHand'),
+    btnNextHand: document.getElementById('btnNextHand'),
+    potTotal: document.getElementById('potTotal'),
+    potSub: document.getElementById('potSub'),
+    boardCards: document.getElementById('boardCards'),
+    seatsLayer: document.getElementById('seatsLayer'),
+    stepSlider: document.getElementById('stepSlider'),
+    stepCounter: document.getElementById('stepCounter'),
+    btnFirst: document.getElementById('btnFirst'),
+    btnPrev: document.getElementById('btnPrev'),
+    btnPlay: document.getElementById('btnPlay'),
+    btnNext: document.getElementById('btnNext'),
+    btnLast: document.getElementById('btnLast'),
+    speedSelect: document.getElementById('speedSelect'),
+    streetButtons: document.getElementById('streetButtons'),
+    actionList: document.getElementById('actionList'),
+    summaryRake: document.getElementById('summaryRake'),
+    btnToggleBB: document.getElementById('btnToggleBB'),
+    btnToggleAnon: document.getElementById('btnToggleAnon'),
+    btnToggleDeck: document.getElementById('btnToggleDeck'),
+    btnShare: document.getElementById('btnShare'),
+    btnOpenImport: document.getElementById('btnOpenImport'),
+    importDialog: document.getElementById('importDialog'),
+    hhInput: document.getElementById('hhInput'),
+    fileInput: document.getElementById('fileInput'),
+    btnLoadDemo: document.getElementById('btnLoadDemo'),
+    btnParse: document.getElementById('btnParse'),
+    importError: document.getElementById('importError'),
+    shareDialog: document.getElementById('shareDialog'),
+    shareUrlInput: document.getElementById('shareUrlInput'),
+    btnCopyShareUrl: document.getElementById('btnCopyShareUrl'),
+    toast: document.getElementById('toast')
+  };
+
+  function fmtAmount(val, hand) {
+    if (app.showBB) {
+      const bb = hand.bb > 0 ? val / hand.bb : val;
+      return `${Number(bb.toFixed(1))} BB`;
+    }
+    const num = Number.isInteger(val) && !hand.currency ? val.toLocaleString('it-IT') : val.toFixed(2);
+    return `${hand.currency}${num}`;
+  }
+
+  function displayName(name, hand) {
+    if (!app.anon) return name;
+    if (name === hand.hero) return 'Hero';
+    const p = hand.players.find(pl => pl.name === name);
+    return p ? p.position : 'Villain';
+  }
+
+  function cardHTML(card, mini = false) {
+    if (!card) return `<div class="card ${mini ? 'mini' : ''} back" aria-label="Carta coperta"></div>`;
+    return `<div class="card ${mini ? 'mini' : ''} suit-${card.suit}" aria-label="${card.rank}${SUIT_SYM[card.suit]}">
+      <span class="rank">${card.rank === 'T' ? '10' : card.rank}</span>
+      <span class="suit">${SUIT_SYM[card.suit]}</span>
+    </div>`;
+  }
+
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.toast.classList.remove('show'), 2400);
+  }
+
+  function stopPlay() {
+    if (app.timer) { clearInterval(app.timer); app.timer = null; }
+    el.btnPlay.textContent = '▶ Play';
+  }
+
+  function togglePlay() {
+    const hand = app.hands[app.handIdx];
+    if (!hand) return;
+    if (app.timer) {
+      stopPlay();
+      return;
+    }
+    if (app.stepIdx >= hand.snapshots.length - 1) app.stepIdx = 0;
+    el.btnPlay.textContent = '⏸ Pausa';
+    renderStep();
+    app.timer = setInterval(() => {
+      if (app.stepIdx < hand.snapshots.length - 1) {
+        app.stepIdx++;
+        renderStep();
+      } else {
+        stopPlay();
+      }
+    }, app.speed);
+  }
+
+  function loadHandsText(text, silent = false) {
+    const chunks = splitHands(text);
+    const parsed = chunks.map(parseSingleHand).filter(Boolean);
+    if (!parsed.length) return false;
+    stopPlay();
+    app.hands = parsed;
+    app.handIdx = 0;
+    app.stepIdx = 0;
+    renderHandSelector();
+    renderHand();
+    if (!silent) showToast(`Caricate ${parsed.length} ${parsed.length === 1 ? 'mano' : 'mani'}`);
+    return true;
+  }
+
+  function renderHandSelector() {
+    el.handSelect.innerHTML = app.hands.map((h, i) => {
+      const heroP = h.players.find(p => p.name === h.hero);
+      const cardsTxt = heroP && heroP.cards
+        ? heroP.cards.map(c => `${c.rank}${SUIT_SYM[c.suit]}`).join(' ')
+        : '';
+      return `<option value="${i}">#${i + 1} · ${h.room} ${h.stakes} ${cardsTxt}</option>`;
+    }).join('');
+    el.handSelect.value = String(app.handIdx);
+    el.btnPrevHand.disabled = app.handIdx <= 0;
+    el.btnNextHand.disabled = app.handIdx >= app.hands.length - 1;
+  }
+
+  function renderHand() {
+    const hand = app.hands[app.handIdx];
+    if (!hand) return;
+    stopPlay();
+    app.stepIdx = 0;
+
+    el.handMeta.innerHTML = `
+      <span><strong>${escapeHtml(hand.room)}</strong></span>
+      <span>${escapeHtml(hand.game)} <strong>${escapeHtml(hand.stakes)}</strong></span>
+      ${hand.tableName ? `<span>Tavolo: ${escapeHtml(hand.tableName)}</span>` : ''}
+      <span>Mano #${escapeHtml(hand.id)}</span>
+      ${hand.date ? `<span>${escapeHtml(hand.date)}</span>` : ''}
+    `;
+
+    el.summaryRake.textContent = hand.rake > 0 ? `Rake: ${fmtAmount(hand.rake, hand)}` : '';
+
+    // Street jump buttons
+    const streets = ['PREFLOP', 'FLOP', 'TURN', 'RIVER', 'SHOWDOWN'];
+    const streetIdxMap = new Map();
+    hand.snapshots.forEach((s, i) => {
+      if (!streetIdxMap.has(s.street)) streetIdxMap.set(s.street, i);
+    });
+    el.streetButtons.innerHTML = '';
+    for (const st of streets) {
+      if (streetIdxMap.has(st)) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'street-btn';
+        b.dataset.street = st;
+        b.textContent = st === 'PREFLOP' ? 'Pre' : st === 'SHOWDOWN' ? 'SD' : st[0] + st.slice(1).toLowerCase();
+        b.addEventListener('click', () => { stopPlay(); app.stepIdx = streetIdxMap.get(st); renderStep(); });
+        el.streetButtons.appendChild(b);
+      }
+    }
+
+    el.stepSlider.max = String(Math.max(0, hand.snapshots.length - 1));
+    renderActionLog();
+    renderStep();
+  }
+
+  function renderActionLog() {
+    const hand = app.hands[app.handIdx];
+    if (!hand) return;
+    let html = '';
+    let lastStreet = '';
+    hand.snapshots.forEach((s, idx) => {
+      if (s.street !== lastStreet) {
+        lastStreet = s.street;
+        const boardStr = s.board.length ? s.board.map(c => `${c.rank === 'T' ? '10' : c.rank}${SUIT_SYM[c.suit]}`).join(' ') : '';
+        html += `<div class="log-street"><span>${s.street}</span><span>${boardStr}</span></div>`;
+      }
+      const lbl = app.anon && s.activePlayer
+        ? s.label.replace(s.activePlayer, displayName(s.activePlayer, hand))
+        : s.label;
+      const amtHtml = s.amount > 0 ? `<span class="amt">${fmtAmount(s.amount, hand)}</span>` : '';
+      html += `<button type="button" class="log-item" data-step="${idx}"><span>${escapeHtml(lbl)}</span>${amtHtml}</button>`;
+    });
+    el.actionList.innerHTML = html;
+    el.actionList.querySelectorAll('.log-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stopPlay();
+        app.stepIdx = parseInt(btn.dataset.step, 10);
+        renderStep();
+      });
+    });
+  }
+
+  function renderStep() {
+    const hand = app.hands[app.handIdx];
+    if (!hand) return;
+    const snap = hand.snapshots[app.stepIdx];
+    if (!snap) return;
+
+    // Slider & Counter
+    el.stepSlider.value = String(app.stepIdx);
+    el.stepCounter.textContent = `${app.stepIdx} / ${hand.snapshots.length - 1}`;
+    el.btnFirst.disabled = app.stepIdx === 0;
+    el.btnPrev.disabled = app.stepIdx === 0;
+    el.btnNext.disabled = app.stepIdx >= hand.snapshots.length - 1;
+    el.btnLast.disabled = app.stepIdx >= hand.snapshots.length - 1;
+
+    // Street button highlight
+    el.streetButtons.querySelectorAll('.street-btn').forEach(b => {
+      b.classList.toggle('current', b.dataset.street === snap.street);
+    });
+
+    // Pot & Board
+    el.potTotal.textContent = fmtAmount(snap.pot, hand);
+    el.potSub.textContent = snap.streetPot > 0 && snap.street !== 'PREFLOP'
+      ? `(Street: ${fmtAmount(snap.streetPot, hand)})` : '';
+    el.boardCards.innerHTML = snap.board.map(c => cardHTML(c, false)).join('');
+
+    // Seats, Bets, Dealer Button
+    const coords = getSeatCoords(hand.players, hand.hero);
+    let layerHtml = '';
+
+    for (const p of snap.players) {
+      const pos = coords.get(p.name) || { x: 50, y: 50 };
+      const isHero = p.name === hand.hero;
+      const isActing = p.name === snap.activePlayer;
+      const classes = ['seat'];
+      if (isHero) classes.push('hero');
+      if (p.folded) classes.push('folded');
+      if (isActing) classes.push('acting');
+      if (p.winner) classes.push('winner');
+
+      let cardsHtml = '';
+      if (!p.folded || isHero || p.revealed) {
+        if (p.cards && p.cards.length) {
+          cardsHtml = p.cards.map(c => cardHTML(c, true)).join('');
+        } else if (!p.folded) {
+          const cnt = hand.game === 'PLO' ? 4 : 2;
+          cardsHtml = Array.from({ length: cnt }, () => cardHTML(null, true)).join('');
+        }
+      }
+
+      const badgeHtml = p.action
+        ? `<div class="action-badge act-${p.actionKind || 'blind'}">${escapeHtml(p.action)}</div>`
+        : '';
+
+      layerHtml += `
+        <div class="${classes.join(' ')}" style="left:${pos.x}%;top:${pos.y}%;">
+          <div class="seat-cards">${cardsHtml}</div>
+          <div class="seat-box">
+            <div class="seat-top">
+              <span class="pos-tag ${p.position.includes('BTN') ? 'btn' : ''}">${escapeHtml(p.position)}</span>
+              <span class="seat-name" title="${escapeHtml(displayName(p.name, hand))}">${escapeHtml(displayName(p.name, hand))}</span>
+            </div>
+            <div class="seat-stack">${fmtAmount(p.stack, hand)}</div>
+            ${badgeHtml}
+          </div>
+        </div>`;
+
+      // Bet chip toward center
+      if (p.bet > 0) {
+        const chipPos = lerpToCenter(pos.x, pos.y, 0.39);
+        layerHtml += `<div class="bet-chip" style="left:${chipPos.x}%;top:${chipPos.y}%;">${fmtAmount(p.bet, hand)}</div>`;
+      }
+
+      // Dealer button
+      if (p.seat === hand.buttonSeat) {
+        const btnPos = lerpToCenter(pos.x, pos.y, 0.27);
+        layerHtml += `<div class="dealer-btn" style="left:${btnPos.x + 8}%;top:${btnPos.y}%;" title="Dealer">D</div>`;
+      }
+    }
+
+    el.seatsLayer.innerHTML = layerHtml;
+
+    // Highlight active action in sidebar
+    const items = el.actionList.querySelectorAll('.log-item');
+    items.forEach(item => {
+      const active = parseInt(item.dataset.step, 10) === app.stepIdx;
+      item.classList.toggle('active', active);
+      if (active) item.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  /* =========================================================
+     7. URL HASH SHARING (ZERO-BACKEND COMPRESSION)
+     ========================================================= */
+  async function encodeHandToHash(rawText) {
+    const bytes = new TextEncoder().encode(rawText);
+    if (typeof CompressionStream !== 'undefined') {
+      const cs = new CompressionStream('deflate-raw');
+      const writer = cs.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const buf = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+      return 'z:' + toBase64Url(buf);
+    }
+    return 'b:' + toBase64Url(bytes);
+  }
+
+  async function decodeHandFromHash(hash) {
+    const raw = hash.replace(/^#h=/, '');
+    if (raw.startsWith('z:') && typeof DecompressionStream !== 'undefined') {
+      const bytes = fromBase64Url(raw.slice(2));
+      const ds = new DecompressionStream('deflate-raw');
+      const writer = ds.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const out = await new Response(ds.readable).arrayBuffer();
+      return new TextDecoder().decode(out);
+    }
+    if (raw.startsWith('b:')) {
+      return new TextDecoder().decode(fromBase64Url(raw.slice(2)));
+    }
+    return null;
+  }
+
+  function toBase64Url(u8) {
+    let bin = '';
+    for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function fromBase64Url(str) {
+    const b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+    const bin = atob(b64 + pad);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+
+  /* =========================================================
+     8. EVENT LISTENERS & FALLBACKS
+     ========================================================= */
+  // Fallback for <dialog closedby="any"> in browsers without native closedBy
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const outside = (e, d) => {
+      const r = d.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    el.importDialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, el.importDialog); });
+    el.importDialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e, el.importDialog)) el.importDialog.close(); });
+  }
+
+  el.btnOpenImport.addEventListener('click', () => {
+    el.importError.classList.remove('show');
+    el.importDialog.showModal();
+  });
+
+  el.btnLoadDemo.addEventListener('click', () => {
+    el.hhInput.value = DEMO_HANDS;
+    el.importError.classList.remove('show');
+  });
+
+  el.fileInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    el.hhInput.value = await file.text();
+    el.importError.classList.remove('show');
+  });
+
+  el.btnParse.addEventListener('click', () => {
+    const txt = el.hhInput.value.trim();
+    if (!loadHandsText(txt)) {
+      el.importError.textContent = 'Formato mano non riconosciuto. Assicurati di incollare una hand history completa da PT4 o HM3.';
+      el.importError.classList.add('show');
+      return;
+    }
+    el.importDialog.close();
+  });
+
+  el.handSelect.addEventListener('change', () => {
+    app.handIdx = parseInt(el.handSelect.value, 10) || 0;
+    renderHandSelector();
+    renderHand();
+  });
+  el.btnPrevHand.addEventListener('click', () => {
+    if (app.handIdx > 0) { app.handIdx--; renderHandSelector(); renderHand(); }
+  });
+  el.btnNextHand.addEventListener('click', () => {
+    if (app.handIdx < app.hands.length - 1) { app.handIdx++; renderHandSelector(); renderHand(); }
+  });
+
+  el.btnFirst.addEventListener('click', () => { stopPlay(); app.stepIdx = 0; renderStep(); });
+  el.btnPrev.addEventListener('click', () => { stopPlay(); if (app.stepIdx > 0) { app.stepIdx--; renderStep(); } });
+  el.btnPlay.addEventListener('click', togglePlay);
+  el.btnNext.addEventListener('click', () => {
+    stopPlay();
+    const h = app.hands[app.handIdx];
+    if (h && app.stepIdx < h.snapshots.length - 1) { app.stepIdx++; renderStep(); }
+  });
+  el.btnLast.addEventListener('click', () => {
+    stopPlay();
+    const h = app.hands[app.handIdx];
+    if (h) { app.stepIdx = h.snapshots.length - 1; renderStep(); }
+  });
+  el.stepSlider.addEventListener('input', () => {
+    stopPlay();
+    app.stepIdx = parseInt(el.stepSlider.value, 10) || 0;
+    renderStep();
+  });
+  el.speedSelect.addEventListener('change', () => {
+    app.speed = parseInt(el.speedSelect.value, 10) || 1000;
+    if (app.timer) { stopPlay(); togglePlay(); }
+  });
+
+  el.btnToggleBB.addEventListener('click', () => {
+    app.showBB = !app.showBB;
+    el.btnToggleBB.classList.toggle('active-toggle', app.showBB);
+    renderActionLog();
+    renderStep();
+  });
+  el.btnToggleAnon.addEventListener('click', () => {
+    app.anon = !app.anon;
+    el.btnToggleAnon.classList.toggle('active-toggle', app.anon);
+    renderActionLog();
+    renderStep();
+  });
+  el.btnToggleDeck.addEventListener('click', () => {
+    app.fourColor = !app.fourColor;
+    document.body.classList.toggle('four-color', app.fourColor);
+    el.btnToggleDeck.classList.toggle('active-toggle', app.fourColor);
+  });
+
+  el.btnShare.addEventListener('click', async () => {
+    const hand = app.hands[app.handIdx];
+    if (!hand) return;
+    try {
+      const encoded = await encodeHandToHash(hand.raw);
+      const url = `${location.origin}${location.pathname}#h=${encoded}`;
+      if (location.protocol !== 'file:') {
+        try { history.replaceState(null, '', `#h=${encoded}`); } catch {}
+      }
+      el.shareUrlInput.value = url;
+      el.shareDialog.showModal();
+      el.shareUrlInput.select();
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(url).then(() => showToast('Link copiato!')).catch(() => {});
+      }
+    } catch {
+      showToast('Impossibile generare il link');
+    }
+  });
+
+  el.btnCopyShareUrl.addEventListener('click', () => {
+    el.shareUrlInput.select();
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(el.shareUrlInput.value)
+        .then(() => showToast('Link copiato negli appunti!'))
+        .catch(() => { document.execCommand('copy'); showToast('Link copiato!'); });
+    } else {
+      document.execCommand('copy');
+      showToast('Link copiato!');
+    }
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if (el.importDialog.open || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); el.btnNext.click(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); el.btnPrev.click(); }
+    else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'Home') { e.preventDefault(); el.btnFirst.click(); }
+    else if (e.key === 'End') { e.preventDefault(); el.btnLast.click(); }
+  });
+
+  /* =========================================================
+     9. INIT
+     ========================================================= */
+  (async () => {
+    if (location.hash.startsWith('#h=')) {
+      try {
+        const decoded = await decodeHandFromHash(location.hash);
+        if (decoded && loadHandsText(decoded, true)) return;
+      } catch { /* fallback to demo */ }
+    }
+    loadHandsText(DEMO_HANDS, true);
+  })();
+})();
+</script>
+</body>
+</html>
